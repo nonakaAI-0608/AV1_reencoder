@@ -21,6 +21,7 @@ from ctypes import wintypes
 from pathlib import Path
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
+import soft_theme
 
 try:
     import psutil
@@ -33,7 +34,8 @@ except Exception:
     TkinterDnD = None
     DND_FILES = None
 
-APP_TITLE = "AV1_reencoder v21 — 動画 再エンコード・安全置換ツール"
+APP_TITLE = "AV1_reencoder v22 — 動画 再エンコード・安全置換ツール"
+ESTIMATE_TEXT = "変換後の容量を見積もる"
 VIDEO_EXTS = {".mp4", ".m4v", ".mkv"}
 
 CODEC_PRESETS = {
@@ -948,38 +950,37 @@ class App:
         self.root.after(300, self.refresh_codec_choices)
 
     def build_ui(self):
-        main = ttk.Frame(self.root, padding=10)
+        main = ttk.Frame(self.root, padding=(24, 16, 24, 14))
         main.pack(fill="both", expand=True)
+        soft_theme.header(main, "動画の再エンコード", "動画を HEVC / AV1 に変換し、確認できたものだけ元のファイルと置き換えます。").pack(fill="x", pady=(0,12))
 
-        box = ttk.LabelFrame(main, text="FFmpeg")
-        box.pack(fill="x", pady=(0,8))
-        box.columnconfigure(1, weight=1)
-        ttk.Label(box, text="ffmpeg.exe").grid(row=0,column=0,padx=6,pady=6)
-        ttk.Entry(box, textvariable=self.ffmpeg_var).grid(row=0,column=1,padx=6,pady=6,sticky="ew")
-        ttk.Button(box, text="参照", command=self.select_ffmpeg).grid(row=0,column=2,padx=6,pady=6)
-        ttk.Button(box, text="動作確認", command=self.check_ffmpeg).grid(row=0,column=3,padx=6,pady=6)
-        ttk.Label(
-            box,
-            text="※ここに表示されている ffmpeg.exe を実際に使用します。AV1には libsvtav1、GPUエンコードには hevc_nvenc 等に対応したFFmpegとGPUが必要です。"
-        ).grid(row=1,column=0,columnspan=4,padx=6,pady=(0,6),sticky="w")
+        # 開始・進捗は、ウィンドウが小さくても必ず見えるよう先に下へ固定する。
+        bottom = ttk.Frame(main)
+        bottom.pack(side="bottom", fill="x")
+        progress = ttk.Frame(main)
+        progress.pack(side="bottom", fill="x", pady=(4,10))
+        settings = ttk.Notebook(main)
+        settings.pack(side="bottom", fill="x", pady=(0,8))
 
-        box = ttk.LabelFrame(main, text="入力")
+        box = ttk.Frame(main)
         box.pack(fill="x", pady=(0,8))
-        ttk.Button(box, text="ファイルを追加", command=self.add_files_dialog).pack(side="left", padx=6, pady=6)
-        ttk.Button(box, text="フォルダを追加", command=self.add_folder_dialog).pack(side="left", padx=6, pady=6)
-        ttk.Button(box, text="選択行を削除", command=self.remove_selected).pack(side="left", padx=6, pady=6)
-        ttk.Button(box, text="選択を未処理に戻す", command=self.reset_selected_history).pack(side="left", padx=6, pady=6)
-        ttk.Button(box, text="選択を処理済みに登録", command=self.mark_selected_processed).pack(side="left", padx=6, pady=6)
-        ttk.Button(box, text="処理済みTXT取込", command=self.import_processed_txt).pack(side="left", padx=6, pady=6)
-        ttk.Button(box, text="選択行に現在設定を適用", command=self.apply_current_settings_to_selected).pack(side="left", padx=6, pady=6)
-        ttk.Button(box, text="↑ 上へ", command=lambda: self.move_selected(-1)).pack(side="left", padx=3, pady=6)
-        ttk.Button(box, text="↓ 下へ", command=lambda: self.move_selected(1)).pack(side="left", padx=3, pady=6)
-        ttk.Button(box, text="一覧をクリア", command=self.clear_items).pack(side="left", padx=6, pady=6)
-        ttk.Checkbutton(box, text="サブフォルダも検索", variable=self.recursive_var).pack(side="left", padx=12)
-        ttk.Label(box, text="複数選択・ファイル/フォルダD&D対応").pack(side="right", padx=8)
+        ttk.Button(box, text="ファイルを追加", command=self.add_files_dialog).pack(side="left")
+        ttk.Button(box, text="フォルダを追加", command=self.add_folder_dialog).pack(side="left", padx=8)
+        ttk.Checkbutton(box, text="サブフォルダも含める", variable=self.recursive_var).pack(side="left", padx=(4,0))
+        soft_theme.menu(box, "一覧の整理", [
+            ("処理済みリスト（TXT）を取り込む…", self.import_processed_txt), None,
+            ("一覧をすべてクリア", self.clear_items)]).pack(side="right")
+        soft_theme.menu(box, "選択した動画", [
+            ("今のエンコード設定を適用", self.apply_current_settings_to_selected), None,
+            ("未処理に戻す", self.reset_selected_history),
+            ("処理済みにする", self.mark_selected_processed), None,
+            ("一覧から外す", self.remove_selected)]).pack(side="right", padx=8)
+        ttk.Button(box, text="↓", width=2, command=lambda: self.move_selected(1)).pack(side="right")
+        ttk.Button(box, text="↑", width=2, command=lambda: self.move_selected(-1)).pack(side="right", padx=4)
+        ttk.Label(box, text="順番", style="Muted.TLabel").pack(side="right")
 
         frm = ttk.Frame(main)
-        frm.pack(fill="both", expand=True, pady=(0,8))
+        frm.pack(fill="both", expand=True, pady=(0,10))
         cols = ("status","codec","profile","name","before","after","saved","path","elapsed","estimate")
         self.tree = ttk.Treeview(frm, columns=cols, show="headings", selectmode="extended")
         heads = {
@@ -999,6 +1000,8 @@ class App:
         self.tree.column("codec", anchor="center")
         self.tree.column("profile", anchor="center")
         self.tree.column("elapsed", anchor="center")
+        for c in cols:
+            self.tree.heading(c, anchor=str(self.tree.column(c, "anchor")))
         self.tree["displaycolumns"] = ("status","codec","profile","name","before","after","saved","estimate","elapsed","path")
         ys = ttk.Scrollbar(frm, orient="vertical", command=self.tree.yview)
         xs = ttk.Scrollbar(frm, orient="horizontal", command=self.tree.xview)
@@ -1009,8 +1012,8 @@ class App:
         frm.rowconfigure(0, weight=1)
         frm.columnconfigure(0, weight=1)
 
-        box = ttk.LabelFrame(main, text="映像エンコード設定")
-        box.pack(fill="x", pady=(0,8))
+        box = ttk.Frame(settings, padding=(4, 4))
+        settings.add(box, text="エンコード設定")
 
         ttk.Label(box, text="コーデック").grid(row=0,column=0,padx=(8,4),pady=6)
         self.codec_combo = ttk.Combobox(
@@ -1023,7 +1026,7 @@ class App:
         self.codec_combo.grid(row=0,column=1,padx=(0,14))
         self.codec_combo.bind("<<ComboboxSelected>>", self.on_codec_changed)
 
-        ttk.Label(box, text="プリセット").grid(row=0,column=2,padx=(4,4),pady=6)
+        ttk.Label(box, text="種類").grid(row=0,column=2,padx=(4,4),pady=6)
         combo = ttk.Combobox(
             box,
             textvariable=self.profile_var,
@@ -1037,7 +1040,7 @@ class App:
         ttk.Label(box, textvariable=self.q_label_var).grid(row=0,column=4,padx=4)
         ttk.Entry(box, textvariable=self.crf_var, width=6).grid(row=0,column=5,padx=(0,12))
 
-        ttk.Label(box, text="Encoder Preset").grid(row=0,column=6,padx=4)
+        ttk.Label(box, text="速度").grid(row=0,column=6,padx=4)
         self.encoder_preset_combo = ttk.Combobox(
             box,
             textvariable=self.preset_var,
@@ -1047,7 +1050,7 @@ class App:
         )
         self.encoder_preset_combo.grid(row=0,column=7,padx=(0,12))
 
-        ttk.Label(box, text="Tune").grid(row=0,column=8,padx=4)
+        ttk.Label(box, text="調整").grid(row=0,column=8,padx=4)
         self.tune_combo = ttk.Combobox(
             box,
             textvariable=self.tune_var,
@@ -1058,17 +1061,14 @@ class App:
         self.tune_combo.grid(row=0,column=9,padx=(0,12))
 
         ttk.Checkbutton(box, text="10bit", variable=self.tenbit_var).grid(row=0,column=10,padx=8)
-        ttk.Checkbutton(box, text="成功時に元ファイルへ置換", variable=self.replace_var).grid(row=0,column=11,padx=8)
-        ttk.Checkbutton(box, text="置換前に .bak を残す", variable=self.backup_var).grid(row=0,column=12,padx=8)
 
         self.codec_help_var = tk.StringVar(
             value="x265 アニメ: 10bit / slow / tune animation / CRF22　　実写: 10bit / medium / CRF24"
         )
-        ttk.Label(box, textvariable=self.codec_help_var)\
+        ttk.Label(box, textvariable=self.codec_help_var, style="Muted.TLabel")\
             .grid(row=1,column=0,columnspan=13,padx=8,pady=(0,6),sticky="w")
 
-        box = ttk.LabelFrame(main, text="Amatsukaze待機")
-        box.pack(fill="x", pady=(0,8))
+        waitbox = box = ttk.Frame(settings, padding=(4, 4))
         ttk.Checkbutton(box, text="各ファイル開始前にAmatsukazeのエンコード状態を確認", variable=self.wait_amatsukaze_var)\
             .grid(row=0,column=0,columnspan=7,padx=8,pady=(6,2),sticky="w")
 
@@ -1095,30 +1095,65 @@ class App:
             text="AmatsukazeCLI.exe は常駐していても、CPU/I/O活動または子プロセスがある時だけ『処理中』と判定します。"
         ).grid(row=3,column=0,columnspan=4,padx=8,pady=(0,6),sticky="w")
 
-        box = ttk.LabelFrame(main, text="空き容量チェック")
-        box.pack(fill="x", pady=(0,8))
-        ttk.Label(box, text="開始前に必要空き容量を確認：元ファイルサイズ ×").pack(side="left", padx=(8,4), pady=6)
-        ttk.Entry(box, textvariable=self.free_space_multiplier_var, width=6).pack(side="left", pady=6)
-        ttk.Label(box, text="（既定 1.10。不足時はそのファイルを開始せず停止）").pack(side="left", padx=8)
+        box = ttk.Frame(settings, padding=(4, 4))
+        settings.add(box, text="元ファイルの扱い")
+        ttk.Checkbutton(box, text="変換できたら元のファイルと置き換える", variable=self.replace_var).grid(row=0, column=0, columnspan=4, sticky="w", padx=8)
+        ttk.Checkbutton(box, text="置き換える前に、元のファイルを .bak として残す", variable=self.backup_var).grid(row=1, column=0, columnspan=4, sticky="w", padx=8)
+        ttk.Label(box, text="空き容量が元のサイズの").grid(row=2, column=0, padx=(8,4), pady=(4,6))
+        ttk.Entry(box, textvariable=self.free_space_multiplier_var, width=6).grid(row=2, column=1, pady=(4,6))
+        ttk.Label(box, text="倍より少なければ、変換を始めずに止める").grid(row=2, column=2, padx=4, pady=(4,6))
+        settings.add(waitbox, text="Amatsukaze 連携")
 
-        box = ttk.LabelFrame(main, text="進捗")
-        box.pack(fill="x", pady=(0,8))
-        ttk.Label(box, textvariable=self.current_var).pack(fill="x", padx=8, pady=(6,2))
-        ttk.Label(box, textvariable=self.detail_var).pack(fill="x", padx=8, pady=(0,2))
-        ttk.Progressbar(box, variable=self.current_progress_var, maximum=100).pack(fill="x", padx=8, pady=2)
-        ttk.Progressbar(box, variable=self.overall_progress_var, maximum=100).pack(fill="x", padx=8, pady=(2,6))
+        box = ttk.Frame(settings, padding=(4, 4))
+        settings.add(box, text="FFmpeg")
+        box.columnconfigure(1, weight=1)
+        ttk.Label(box, text="ffmpeg.exe").grid(row=0,column=0,padx=8,pady=6)
+        ttk.Entry(box, textvariable=self.ffmpeg_var).grid(row=0,column=1,pady=6,sticky="ew")
+        ttk.Button(box, text="参照", command=self.select_ffmpeg).grid(row=0,column=2,padx=8,pady=6)
+        ttk.Button(box, text="動作確認", command=self.check_ffmpeg).grid(row=0,column=3,pady=6)
+        ttk.Label(box, style="Muted.TLabel",
+                  text="AV1 には libsvtav1、GPU での変換には hevc_nvenc などに対応した FFmpeg と GPU が必要です。"
+                  ).grid(row=1,column=0,columnspan=4,padx=8,pady=(0,6),sticky="w")
 
-        bottom = ttk.Frame(main)
-        bottom.pack(fill="x")
-        self.start_btn = ttk.Button(bottom, text="開始", command=self.start)
-        self.start_btn.pack(side="left", padx=(0,6))
+        progress.columnconfigure((0,1), weight=1, uniform="p")
+        # 長いファイル名や結果の文が切れないよう、使える幅に合わせて折り返す。
+        def wrap(label):
+            label.bind("<Configure>", lambda e: label.configure(wraplength=max(1, e.width)))
+            return label
+
+        wrap(ttk.Label(progress, textvariable=self.current_var)).grid(row=0, column=0, sticky="ew")
+        ttk.Label(progress, text="全体の進み具合", style="Muted.TLabel").grid(row=0, column=1, sticky="sw", padx=(20,0))
+        ttk.Progressbar(progress, variable=self.current_progress_var, maximum=100).grid(row=1, column=0, sticky="ew", pady=4)
+        ttk.Progressbar(progress, variable=self.overall_progress_var, maximum=100).grid(row=1, column=1, sticky="ew", padx=(20,0), pady=4)
+        ttk.Label(progress, textvariable=self.detail_var, style="Status.TLabel").grid(row=2, column=0, columnspan=2, sticky="w")
+
+        self.start_btn = ttk.Button(bottom, text="変換を開始", style="Accent.TButton", command=self.start)
+        self.start_btn.pack(side="right")
         self.pause_btn = ttk.Button(bottom, text="一時停止", command=self.toggle_pause, state="disabled")
-        self.pause_btn.pack(side="left", padx=6)
+        self.pause_btn.pack(side="right", padx=8)
         self.stop_btn = ttk.Button(bottom, text="停止", command=self.request_stop, state="disabled")
-        self.stop_btn.pack(side="left", padx=6)
-        self.estimate_btn = ttk.Button(bottom, text="容量の目安（試しエンコード）", command=self.toggle_estimate)
-        self.estimate_btn.pack(side="left", padx=(18,6))
-        ttk.Label(bottom, textvariable=self.status_var).pack(side="left", padx=12)
+        self.stop_btn.pack(side="right")
+        self.replace_note_var = tk.StringVar()
+        for var in (self.replace_var, self.backup_var):
+            var.trace_add("write", self.show_replace_note)
+        self.show_replace_note()
+        ttk.Label(bottom, textvariable=self.replace_note_var).pack(side="right", padx=16)
+        self.estimate_btn = ttk.Button(bottom, text=ESTIMATE_TEXT, command=self.toggle_estimate)
+        self.estimate_btn.pack(side="left")
+        wrap(ttk.Label(bottom, textvariable=self.status_var, style="Muted.TLabel")).pack(
+            side="left", fill="x", expand=True, padx=14)
+        # Tabキーの移動順を、見た目の上から下に合わせる。
+        for part in (settings, progress, bottom):
+            part.lift()
+
+    def show_replace_note(self, *_):
+        """元ファイルの扱いを表示する。変換中は、開始時に固定した実際の設定を出す。"""
+        chosen = (bool(self.replace_var.get()), bool(self.backup_var.get()))
+        st = self.current_settings
+        used = (bool(st["replace"]), bool(st["backup"])) if st else chosen
+        text = ("残す（別名で保存）" if not used[0]
+                else "置き換える（.bak を残す）" if used[1] else "置き換える（.bak なし）")
+        self.replace_note_var.set("元のファイル: " + text + ("\n変更は次の開始から有効" if used != chosen else ""))
 
     def path_key(self, path):
         try:
@@ -1717,7 +1752,7 @@ class App:
                     f"現在のFFmpeg:\n{ff}\n\n"
                     f"{required_encoder} が使えないため、選択キューへこの設定を適用できません。\n"
                     f"理由: {why}\n\n"
-                    "画面上部の「参照」で対応FFmpegを指定し、「動作確認」で確認してください。"
+                    "「FFmpeg」タブの「参照」で対応FFmpegを指定し、「動作確認」で確認してください。"
                 )
                 return
 
@@ -1784,8 +1819,8 @@ class App:
                 "次のエンコーダーが使えません:\n"
                 + "\n".join(problems) + "\n\n"
                 "AV1(SVT-AV1)は libsvtav1 を含むFFmpegビルド、GPUエンコードは対応GPUとドライバーが必要です。\n"
-                "該当キューを選んで別のコーデックを「選択行に現在設定を適用」するか、"
-                "画面上部の「参照」から対応する ffmpeg.exe を指定してください。"
+                "該当の動画を選び、別のコーデックに変えてから「選択した動画」→「今のエンコード設定を適用」を押すか、"
+                "「FFmpeg」タブの「参照」から対応する ffmpeg.exe を指定してください。"
             )
             return False
         return True
@@ -2567,7 +2602,7 @@ class App:
             q_min, q_max = info["q_range"]
             messagebox.showerror(
                 "設定",
-                f"{info['q_label']}（{q_min}～{q_max}）/ Encoder Preset / 待機秒数 / 空き容量倍率の値を確認してください。"
+                f"{info['q_label']}（{q_min}～{q_max}）/ 速度 / 待機秒数 / 空き容量倍率の値を確認してください。"
             )
             return None
 
@@ -2637,6 +2672,7 @@ class App:
         self.resume_waiting = False
         self.auto_pause_active = False
         self.current_settings = st
+        self.show_replace_note()
         self.start_btn.configure(state="disabled")
         self.pause_btn.configure(state="normal", text="一時停止")
         self.stop_btn.configure(state="normal")
@@ -3274,7 +3310,7 @@ class App:
                 elif k=="estimate_done":
                     self.estimating = False
                     self.estimate_proc = None
-                    self.estimate_btn.configure(text="容量の目安（試しエンコード）", state="normal")
+                    self.estimate_btn.configure(text=ESTIMATE_TEXT, state="normal")
                     self.status_var.set(msg[1])
                 elif k=="auto_pause_started":
                     active = msg[1]
@@ -3310,6 +3346,7 @@ class App:
                     self.resume_waiting = False
                     self.auto_pause_active = False
                     self.current_settings = None
+                    self.show_replace_note()
                     self.current_encode_started = None
                     self.current_encode_pause_started = None
                     self.current_encode_pause_accum = 0.0
@@ -3331,6 +3368,7 @@ class App:
 
 def main():
     root = TkinterDnD.Tk() if TkinterDnD is not None else tk.Tk()
+    soft_theme.apply(root)
     App(root)
     root.mainloop()
 
